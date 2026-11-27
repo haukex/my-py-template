@@ -31,7 +31,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "colorama == 0.4.6",   # for colored output from apply.py
+    "termcolor >= 3.3.0",   # for colored output from apply.py
 ]
 [dependency-groups]
 dev = [

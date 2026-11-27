@@ -21,6 +21,7 @@ You should have received a copy of the GNU General Public License
 along with this program. If not, see https://www.gnu.org/licenses/
 """
 import io
+import os
 import sys
 import filecmp
 import unittest
@@ -31,18 +32,19 @@ from contextlib import redirect_stdout
 from tempfile import TemporaryDirectory
 from unittest.mock import patch, call, _Call  # pyright: ignore [reportPrivateUsage]
 from igbpyutils.file import NamedTempFileDeleteLater
-from colorama import Fore, Back, Style
+from termcolor import colored
 import apply
 
 # spell: ignore igbpyutils
 
 def fake_msg(color :str, msg :str) -> str:
-    return f"{Style.BRIGHT}{color}##### {msg} #####{Style.RESET_ALL}\n"
+    return colored(f"##### {msg} #####", color, attrs=['bold'], force_color=True)+"\n"
 
 class ApplyScriptTestCase(unittest.TestCase):
 
     def setUp(self) -> None:
         self.maxDiff = None  # pylint: disable=invalid-name
+        os.environ['FORCE_COLOR'] = '1'
 
     def test_do_diff(self) -> None:
         with NamedTempFileDeleteLater() as tf1, NamedTempFileDeleteLater() as tf2:
@@ -94,11 +96,12 @@ class ApplyScriptTestCase(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 apply.do_diff(tf1.name, tf2.name, try_git=False)
             self.assertEqual( out.getvalue(),
-                f"{Style.BRIGHT}--- {tf1.name}{Style.RESET_ALL}\n"
-                f"{Style.BRIGHT}+++ {tf2.name}{Style.RESET_ALL}\n"
-                f"{Fore.CYAN}@@ -1,2 +1,2 @@{Style.RESET_ALL}\n"
-                f"{Fore.RED}-Hello{Style.RESET_ALL}\n"
-                f"{Fore.GREEN}+World{Style.RESET_ALL}\n x\n" )
+                colored(f"--- {tf1.name}", attrs=['bold'])+"\n"+
+                colored(f"+++ {tf2.name}", attrs=['bold'])+"\n"+
+                colored("@@ -1,2 +1,2 @@", 'cyan')+"\n"+
+                colored("-Hello", 'red')+"\n"+
+                colored("+World", 'green')+"\n"+
+                " x\n" )
 
             # custom diff with ignore_ws
             with open(tf1.name,'wb') as fh:
@@ -108,29 +111,26 @@ class ApplyScriptTestCase(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 apply.do_diff(tf1.name, tf2.name, try_git=False, ignore_ws=True)
             self.assertEqual( out.getvalue(),
-                f"{Style.BRIGHT}--- {tf1.name}{Style.RESET_ALL}\n"
-                f"{Style.BRIGHT}+++ {tf2.name}{Style.RESET_ALL}\n"
-                f"{Fore.CYAN}@@ -1,8 +1,7 @@{Style.RESET_ALL}\n"
-                f"{Fore.RED}-Hello{Style.RESET_ALL}\n"
-                f"{Fore.GREEN}+Hi{Style.RESET_ALL}\n"
-                f" \n"
-                f" there, friend\n"
-                f"{Fore.RED}-{Style.RESET_ALL}\n"
-                f"{Fore.RED}-what 's{Style.RESET_ALL}\n"
-                f"{Fore.GREEN}+what's{Style.RESET_ALL}\n"
-                f" up?\n"
-                f" Nothing\n"
-                f" much.\n" )
+                colored(f"--- {tf1.name}", attrs=['bold'])+"\n"+
+                colored(f"+++ {tf2.name}", attrs=['bold'])+"\n"+
+                colored("@@ -1,8 +1,7 @@", 'cyan')+"\n"+
+                colored("-Hello", 'red')+"\n"+
+                colored("+Hi", 'green')+"\n"+
+                " \n there, friend\n"+
+                colored("-", 'red')+"\n"+
+                colored("-what 's", 'red')+"\n"+
+                colored("+what's", 'green')+"\n"+
+                " up?\n Nothing\n much.\n" )
 
     def test_print_msg(self) -> None:
         with redirect_stdout(io.StringIO()) as out:
-            apply.print_msg(Fore.RED, 'Foo')
-        self.assertEqual( out.getvalue(), fake_msg(Fore.RED, 'Foo') )
+            apply.print_msg('red', 'Foo')
+        self.assertEqual( out.getvalue(), fake_msg('red', 'Foo') )
 
     def test_prompt_yn(self) -> None:
         with patch('builtins.input', return_value='Y') as mock_input:
             self.assertTrue( apply.prompt_yn('Foo?') )
-        mock_input.assert_called_once_with(f"{Fore.WHITE}{Back.RED}==>{Style.RESET_ALL} Foo? [yN] ")
+        mock_input.assert_called_once_with(colored('==>', 'white', 'on_red')+" Foo? [yN] ")
 
     def test_apply(self) -> None:  # pylint: disable=too-many-statements,too-many-locals
         sd = Path(__file__).parent.parent
@@ -139,7 +139,6 @@ class ApplyScriptTestCase(unittest.TestCase):
               patch('apply.print_msg') as mock_print_msg,
               patch('apply.do_diff') as mock_diff,
               patch('apply.prompt_yn', return_value=True) as mock_yn,
-              patch('apply.just_fix_windows_console') as mock_fix,
               # Test alternative filename support independently of the template's file list, which currently doesn't have any alt_names:
               patch('apply.FILES',
                     tuple(ent._replace(alt_names=('Makefile.alt',)) if ent.path == Path('Makefile') else ent for ent in apply.FILES)),
@@ -176,7 +175,7 @@ class ApplyScriptTestCase(unittest.TestCase):
             exp_diff :list[_Call] = []
 
             # try a dry-run on empty dir
-            exp_print_msg += [ call(Fore.YELLOW, f"[DRY RUN] Copying {ef.relative_to(td)} to {ef}") for ef in exp_files ]
+            exp_print_msg += [ call('yellow', f"[DRY RUN] Copying {ef.relative_to(td)} to {ef}") for ef in exp_files ]
             sys.argv = ['apply.py', '--dry-run', str(td)]
             apply.main()
 
@@ -184,40 +183,40 @@ class ApplyScriptTestCase(unittest.TestCase):
             mock_yn.return_value = False
             exp_prompt_yn += [call('Copy?')]*len(exp_files)
             exp_print_msg += [
-                call(Fore.RED, f"Missing {ef.relative_to(td)}") for ef in exp_main ] + [
-                call(Fore.RED, f"Missing (optional) {ef.relative_to(td)}") for ef in exp_opt ]
+                call('red', f"Missing {ef.relative_to(td)}") for ef in exp_main ] + [
+                call('red', f"Missing (optional) {ef.relative_to(td)}") for ef in exp_opt ]
             sys.argv = ['apply.py', '--dry-run', '--interactive', str(td)]
             apply.main()
             mock_yn.return_value = True
             exp_prompt_yn += [call('Copy?')]*len(exp_files)
             exp_print_msg += list(chain.from_iterable(
-                    [call(Fore.RED,    f"Missing {ef.relative_to(td)}"),
-                     call(Fore.YELLOW, f"[DRY RUN] Copying {ef.relative_to(td)} to {ef}")] for ef in exp_main
+                    [call('red',    f"Missing {ef.relative_to(td)}"),
+                     call('yellow', f"[DRY RUN] Copying {ef.relative_to(td)} to {ef}")] for ef in exp_main
                 )) + list(chain.from_iterable(
-                    [call(Fore.RED,    f"Missing (optional) {ef.relative_to(td)}"),
-                     call(Fore.YELLOW, f"[DRY RUN] Copying {ef.relative_to(td)} to {ef}")] for ef in exp_opt
+                    [call('red',    f"Missing (optional) {ef.relative_to(td)}"),
+                     call('yellow', f"[DRY RUN] Copying {ef.relative_to(td)} to {ef}")] for ef in exp_opt
                 ))
             sys.argv = ['apply.py', '--dry-run', '--interactive', str(td)]
             apply.main()
 
             self.assertFalse( list(td.iterdir()) )  # dir is still empty
             # apply to empty dir
-            exp_print_msg += [ call(Fore.YELLOW, f"Copying {ef.relative_to(td)} to {ef}") for ef in exp_files ]
+            exp_print_msg += [ call('yellow', f"Copying {ef.relative_to(td)} to {ef}") for ef in exp_files ]
             sys.argv = ['apply.py', str(td)]
             apply.main()
             cmp_them()
 
             # apply to existing dir
             exp_print_msg += [
-                call(Fore.GREEN, f"Identical: {ef.relative_to(td)}") for ef in exp_main ] + [
-                call(Fore.GREEN, f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt ]
+                call('green', f"Identical: {ef.relative_to(td)}") for ef in exp_main ] + [
+                call('green', f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt ]
             apply.main()
             cmp_them()
 
             # interactive
             exp_print_msg += [
-                call(Fore.GREEN, f"Identical: {ef.relative_to(td)}") for ef in exp_main ] + [
-                call(Fore.GREEN, f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt ]
+                call('green', f"Identical: {ef.relative_to(td)}") for ef in exp_main ] + [
+                call('green', f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt ]
             sys.argv = ['apply.py', '--interactive', str(td)]
             apply.main()
 
@@ -232,11 +231,11 @@ class ApplyScriptTestCase(unittest.TestCase):
             # normal
             exp_diff += [ call(sd/exp_main[-1].relative_to(td), exp_main[-1], ignore_ws=False, try_git=True ) ]
             exp_print_msg += [
-                call(Fore.YELLOW,  f"[DRY RUN] Copying {exp_main[0].relative_to(td)} to {exp_main[0]}") ] + [
-                call(Fore.GREEN,   f"Identical: {ef.relative_to(td)}") for ef in exp_main[1:-1] ] + [
-                call(Fore.MAGENTA, f"Different: {exp_main[-1].relative_to(td)}") ] + [
-                call(Fore.GREEN,   f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt[:-1] ] + [
-                call(Fore.CYAN,    f"Not copying optional {exp_opt[-1].relative_to(td)}") ]
+                call('yellow',  f"[DRY RUN] Copying {exp_main[0].relative_to(td)} to {exp_main[0]}") ] + [
+                call('green',   f"Identical: {ef.relative_to(td)}") for ef in exp_main[1:-1] ] + [
+                call('magenta', f"Different: {exp_main[-1].relative_to(td)}") ] + [
+                call('green',   f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt[:-1] ] + [
+                call('cyan',    f"Not copying optional {exp_opt[-1].relative_to(td)}") ]
             sys.argv = ['apply.py', '--dry-run', str(td)]
             apply.main()
             # interactive runs (also test the pass-thru of do_diff args from cmdline)
@@ -244,25 +243,25 @@ class ApplyScriptTestCase(unittest.TestCase):
             exp_diff += [ call(sd/exp_main[-1].relative_to(td), exp_main[-1], ignore_ws=False, try_git=False) ]
             exp_prompt_yn += [call('Copy?'), call('Overwrite?'), call('Copy?')]
             exp_print_msg += [
-                call(Fore.RED,     f"Missing {exp_main[0].relative_to(td)}") ] + [
-                call(Fore.GREEN,   f"Identical: {ef.relative_to(td)}") for ef in exp_main[1:-1] ] + [
-                call(Fore.MAGENTA, f"Different: {exp_main[-1].relative_to(td)}") ] + [
-                call(Fore.GREEN,   f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt[:-1] ] + [
-                call(Fore.CYAN,    f"Optional {exp_opt[-1].relative_to(td)}") ]
+                call('red',     f"Missing {exp_main[0].relative_to(td)}") ] + [
+                call('green',   f"Identical: {ef.relative_to(td)}") for ef in exp_main[1:-1] ] + [
+                call('magenta', f"Different: {exp_main[-1].relative_to(td)}") ] + [
+                call('green',   f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt[:-1] ] + [
+                call('cyan',    f"Optional {exp_opt[-1].relative_to(td)}") ]
             sys.argv = ['apply.py', '--dry-run', '--interactive', '--no-git-diff', str(td)]
             apply.main()
             mock_yn.return_value = True
             exp_diff += [ call(sd/exp_main[-1].relative_to(td), exp_main[-1], ignore_ws=True,  try_git=True ) ]
             exp_prompt_yn += [call('Copy?'), call('Overwrite?'), call('Copy?')]
             exp_print_msg += [
-                call(Fore.RED,     f"Missing {exp_main[0].relative_to(td)}") ] + [
-                call(Fore.YELLOW,  f"[DRY RUN] Copying {exp_main[0].relative_to(td)} to {exp_main[0]}")] + [
-                call(Fore.GREEN,   f"Identical: {ef.relative_to(td)}") for ef in exp_main[1:-1] ] + [
-                call(Fore.MAGENTA, f"Different: {exp_main[-1].relative_to(td)}") ] + [
-                call(Fore.YELLOW,  f"[DRY RUN] Copying {exp_main[-1].relative_to(td)} to {exp_main[-1]}") ] + [
-                call(Fore.GREEN,   f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt[:-1] ] + [
-                call(Fore.CYAN,    f"Optional {exp_opt[-1].relative_to(td)}") ] + [
-                call(Fore.YELLOW,  f"[DRY RUN] Copying {exp_opt[-1].relative_to(td)} to {exp_opt[-1]}") ]
+                call('red',     f"Missing {exp_main[0].relative_to(td)}") ] + [
+                call('yellow',  f"[DRY RUN] Copying {exp_main[0].relative_to(td)} to {exp_main[0]}")] + [
+                call('green',   f"Identical: {ef.relative_to(td)}") for ef in exp_main[1:-1] ] + [
+                call('magenta', f"Different: {exp_main[-1].relative_to(td)}") ] + [
+                call('yellow',  f"[DRY RUN] Copying {exp_main[-1].relative_to(td)} to {exp_main[-1]}") ] + [
+                call('green',   f"Identical (optional): {ef.relative_to(td)}") for ef in exp_opt[:-1] ] + [
+                call('cyan',    f"Optional {exp_opt[-1].relative_to(td)}") ] + [
+                call('yellow',  f"[DRY RUN] Copying {exp_opt[-1].relative_to(td)} to {exp_opt[-1]}") ]
             sys.argv = ['apply.py', '--dry-run', '--interactive', '--ignore-all-space', str(td)]
             apply.main()
 
@@ -286,7 +285,6 @@ class ApplyScriptTestCase(unittest.TestCase):
 
         self.assertEqual( mock_exit.call_args_list,     [call(0)]*9   )
         self.assertEqual( mock_ih.call_args_list,       [call()]*12   )  # incl. 3 error cases
-        self.assertEqual( mock_fix.call_args_list,      [call()]*12   )
         self.assertEqual( mock_diff.call_args_list,     exp_diff      )
         self.assertEqual( mock_yn.call_args_list,       exp_prompt_yn )
         self.assertEqual( mock_print_msg.call_args_list, exp_print_msg  )

@@ -51,13 +51,38 @@ Dependencies
 Thoughts / To-Do's
 ------------------
 
-- Several of my projects use `colorama`, I could consider replacing that with e.g. `termcolor`.
 - I could provide an example package in this project (including a `py.typed` marker);
   and I could update the layout to be more in line with PyPA recommendations, such as
   a `src` directory to more easily prevent tests from being packaged in distributions.
 
 
-<!-- spell: ignore Mypy colorama installdeps pyproject pytoa shellcheck termcolor unzipwalk -->
+Other Notes
+-----------
+
+### Colored Terminal Output
+
+I switched from [`colorama`](https://pypi.org/project/colorama/0.4.6/) to
+[`termcolor`](https://pypi.org/project/termcolor/3.3.0/) for colored terminal output.
+Note there are some naming differences:
+
+| Effect         | `colorama` 0.4.6 | `termcolor` 3.3.0 |
+|----------------|------------------|-------------------|
+| Standard white | `WHITE`          | `light_grey`      |
+| Bright white   | `LIGHTWHITE_EX`  | `white`           |
+| Bright black   | `LIGHTBLACK_EX`  | `dark_grey`       |
+| Bold or bright | `Style.BRIGHT`   | `bold`            |
+| Dim intensity  | `Style.DIM`      | `dark`            |
+| Black          | `BLACK`          | `grey` is a legacy alias for `black` |
+
+`colorama` also had individual resets for foreground, background, and intensity, which `termcolor`
+does not have. `termcolor` adds support for more text styles: `italic`, `underline`, `blink`,
+`reverse`, `concealed`, and `strike`. Also note the different call style: `termcolor`'s
+`colored` and `cprint` both expect the arguments
+`text, foreground_color, background_color, attrs=[...]` where `background_color` starts with `on_`
+and `attrs` are anything that isn't a color (e.g. `bold` and `dark`). (Also note the arguments
+are actually named `text, color, on_color, attrs`.)
+
+<!-- spell: ignore Mypy colorama installdeps pyproject pytoa shellcheck termcolor unzipwalk LIGHTBLACK LIGHTWHITE cprint -->
 
 Author, Copyright, and License
 ------------------------------

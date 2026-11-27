@@ -31,12 +31,12 @@ from itertools import chain
 from difflib import unified_diff
 from typing import NamedTuple, Union
 from collections.abc import Iterable, Generator
-from colorama import just_fix_windows_console, Fore, Back, Style
 from more_itertools import unique_everseen
 from igbpyutils.error import init_handlers
 from igbpyutils.file import Filename
+from termcolor import colored, cprint
 
-# spell: ignore igbpyutils everseen tofile lineterm
+# spell: ignore igbpyutils everseen tofile lineterm cprint
 
 class FileEntry(NamedTuple):
     path :Path
@@ -97,33 +97,31 @@ def do_diff(fromfile :Filename, to_file :Filename, *, ignore_ws :bool=False, try
     #TODO Later: Could sync with https://github.com/haukex/dotfiles/blob/main/apply.py
     for line in unified_diff(from_lines, to_lines, fromfile=str(fromfile), tofile=str(to_file), lineterm=''):
         if line[0:3] in ('+++','---'):
-            style = Style.BRIGHT
+            cprint(line, attrs=['bold'])
         elif line.startswith('@@'):
-            style = Fore.CYAN
+            cprint(line, 'cyan')
         elif line.startswith('-'):
-            style = Fore.RED
+            cprint(line, 'red')
         elif line.startswith('+'):
-            style = Fore.GREEN
+            cprint(line, 'green')
         else:
-            style=''
-        print(style, line, Style.RESET_ALL if style else '', sep='')
+            print(line)
 
 def prompt_yn(msg :str) -> bool:
-    return input(f"{Fore.WHITE}{Back.RED}==>{Style.RESET_ALL} {msg} [yN] ").lower().startswith('y')
+    return input(colored('==>', 'white', 'on_red')+f" {msg} [yN] ").lower().startswith('y')
 
 def print_msg(color :str, msg :str) -> None:
     # Note the flush is apparently needed if piping to `less -R`
-    print(f"{Style.BRIGHT}{color}##### {msg} #####{Style.RESET_ALL}", flush=True)
+    cprint(f"##### {msg} #####", color, attrs=['bold'], flush=True)
 
 def do_copy(fact :FileActionItem, *, dry_run :bool) -> None:
-    print_msg(Fore.YELLOW, f"{'[DRY RUN] ' if dry_run else ''}Copying {fact.name} to {fact.dest}")
+    print_msg('yellow', f"{'[DRY RUN] ' if dry_run else ''}Copying {fact.name} to {fact.dest}")
     if not dry_run:
         fact.dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(fact.source, fact.dest)
 
 def main() -> None:
     init_handlers()
-    just_fix_windows_console()
     parser = argparse.ArgumentParser(description='Python Template Applicator')
     parser.add_argument('-w', '--ignore-all-space', help="ignore all whitespace in diff", action="store_true")
     parser.add_argument('-G', '--no-git-diff', help="don't use git diff, use builtin", action="store_true")
@@ -163,22 +161,22 @@ def main() -> None:
         opt = ' (optional)' if fact.optional else ''
         if fact.dest.exists():
             if filecmp.cmp(fact.source, fact.dest, shallow=False):
-                print_msg(Fore.GREEN, f"Identical{opt}: {fact.name}")
+                print_msg('green', f"Identical{opt}: {fact.name}")
             else:
-                print_msg(Fore.MAGENTA, f"Different{opt}: {fact.name}")
+                print_msg('magenta', f"Different{opt}: {fact.name}")
                 do_diff(fact.source, fact.dest, ignore_ws=args.ignore_all_space, try_git=not args.no_git_diff)
                 if args.interactive and prompt_yn("Overwrite?"):
                     do_copy(fact, dry_run=args.dry_run)
         elif fact.optional and not args.optional:
             if args.interactive:
-                print_msg(Fore.CYAN, f"Optional {fact.name}")
+                print_msg('cyan', f"Optional {fact.name}")
                 if prompt_yn("Copy?"):
                     do_copy(fact, dry_run=args.dry_run)
             else:
-                print_msg(Fore.CYAN, f"Not copying optional {fact.name}")
+                print_msg('cyan', f"Not copying optional {fact.name}")
         else:
             if args.interactive:
-                print_msg(Fore.RED, f"Missing{opt} {fact.name}")
+                print_msg('red', f"Missing{opt} {fact.name}")
                 if prompt_yn("Copy?"):
                     do_copy(fact, dry_run=args.dry_run)
             else:
